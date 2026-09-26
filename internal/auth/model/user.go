@@ -1,0 +1,54 @@
+package model
+
+import (
+	"errors"
+	"time"
+)
+
+type Status string
+
+const (
+	StatusPending Status = "pending"
+	StatusActive  Status = "active"
+	StatusBlocked Status = "blocked"
+)
+
+var (
+	ErrUserNotFound       = errors.New("user not found")
+	ErrPhoneAlreadyExists = errors.New("phone already exists")
+	ErrPublicIDCollision  = errors.New("public id collision")
+)
+
+type User struct {
+	ID       int64
+	PublicID string
+
+	FirstName string
+	LastName  string
+
+	Phone        string
+	PasswordHash string
+
+	SponsorID *int64
+
+	TelegramUserID   *int64
+	TelegramUsername *string
+
+	Status Status
+
+	PhoneVerifiedAt *time.Time
+	ActivatedAt     *time.Time
+
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+}
+
+type CreateParams struct {
+	FirstName    string
+	LastName     string
+	Phone        string
+	PasswordHash string
+	SponsorID    *int64
+	Status       Status
+}
