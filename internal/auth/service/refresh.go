@@ -80,7 +80,7 @@ func (s *Service) Refresh(
 			}
 
 			// Rotate the refresh token.
-			if err := s.refreshTokens.Revoke(
+			if err := s.refreshTokens.Delete(
 				ctx,
 				refreshToken.ID,
 			); err != nil {
@@ -93,6 +93,7 @@ func (s *Service) Refresh(
 			result, err = s.createTokenPair(
 				ctx,
 				targetUser.ID,
+				model.RefreshTokenLifetime,
 			)
 			if err != nil {
 				return err

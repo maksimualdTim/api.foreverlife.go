@@ -23,6 +23,10 @@ type AuthHandler interface {
 		w http.ResponseWriter,
 		r *http.Request,
 	)
+	SearchSponsors(
+		w http.ResponseWriter,
+		r *http.Request,
+	)
 	Refresh(
 		w http.ResponseWriter,
 		r *http.Request,
@@ -50,6 +54,7 @@ func NewApiV1Router(
 ) http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("GET /api/v1/auth/sponsors", deps.Auth.SearchSponsors)
 	mux.HandleFunc("POST /api/v1/auth/register", deps.Auth.Register)
 	mux.HandleFunc("GET /api/v1/auth/activation/status", deps.Auth.ActivationStatus)
 	mux.HandleFunc("POST /api/v1/auth/activation/exchange", deps.Auth.ExchangeActivation)

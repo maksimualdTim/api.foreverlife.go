@@ -22,6 +22,13 @@ type UserRepository interface {
 		phone string,
 	) (*model.User, error)
 
+	SearchSponsors(
+		ctx context.Context,
+		search string,
+		phoneSearch string,
+		limit int,
+	) ([]model.SponsorSearchResult, error)
+
 	Create(
 		ctx context.Context,
 		params model.CreateParams,
@@ -104,6 +111,11 @@ type RefreshTokenRepository interface {
 	) (*model.RefreshToken, error)
 
 	Revoke(
+		ctx context.Context,
+		tokenID int64,
+	) error
+
+	Delete(
 		ctx context.Context,
 		tokenID int64,
 	) error

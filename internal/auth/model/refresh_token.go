@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const RefreshTokenLifetime = 30 * 24 * time.Hour
+const RefreshTokenLifetime = 1 * 24 * time.Hour
 
 var ErrRefreshTokenNotFound = errors.New("refresh token not found")
 

@@ -52,3 +52,15 @@ func (e *Executor) QueryRow(
 		args...,
 	)
 }
+
+func (e *Executor) Query(
+	ctx context.Context,
+	sql string,
+	args ...any,
+) (pgx.Rows, error) {
+	return e.dbtx(ctx).Query(
+		ctx,
+		sql,
+		args...,
+	)
+}

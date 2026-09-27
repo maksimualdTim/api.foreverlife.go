@@ -15,17 +15,10 @@ var (
 	ErrActivationExpired     = errors.New("activation expired")
 )
 
-type ExchangeActivationResult struct {
-	AccessToken  string
-	RefreshToken string
-	TokenType    string
-	ExpiresIn    int64
-}
-
 func (s *Service) ExchangeActivation(
 	ctx context.Context,
 	exchangeToken string,
-) (*ExchangeActivationResult, error) {
+) (*TokenPair, error) {
 	exchangeToken = strings.TrimSpace(
 		exchangeToken,
 	)
@@ -33,12 +26,7 @@ func (s *Service) ExchangeActivation(
 	if exchangeToken == "" {
 		return nil, ErrInvalidExchangeToken
 	}
-
-	var (
-		accessToken  string
-		refreshToken string
-	)
-
+	var tokenPair *TokenPair
 	err := s.transactor.WithinTransaction(
 		ctx,
 		func(ctx context.Context) error {
@@ -91,38 +79,6 @@ func (s *Service) ExchangeActivation(
 				return ErrInvalidExchangeToken
 			}
 
-			refreshToken, err = GenerateToken()
-			if err != nil {
-				return fmt.Errorf(
-					"generate refresh token: %w",
-					err,
-				)
-			}
-
-			refreshExpiresAt :=
-				time.Now().
-					UTC().
-					Add(
-						model.RefreshTokenLifetime,
-					)
-
-			_, err = s.refreshTokens.Create(
-				ctx,
-				model.CreateRefreshTokenParams{
-					UserID: targetUser.ID,
-					TokenHash: HashToken(
-						refreshToken,
-					),
-					ExpiresAt: refreshExpiresAt,
-				},
-			)
-			if err != nil {
-				return fmt.Errorf(
-					"create refresh token: %w",
-					err,
-				)
-			}
-
 			if err := s.activations.MarkConsumed(
 				ctx,
 				activation.ID,
@@ -133,17 +89,10 @@ func (s *Service) ExchangeActivation(
 				)
 			}
 
-			accessToken, err =
-				s.accessTokens.Generate(
-					targetUser.ID,
-				)
+			tokenPair, err = s.createTokenPair(ctx, activation.UserID, model.RefreshTokenLifetime)
 			if err != nil {
-				return fmt.Errorf(
-					"generate access token: %w",
-					err,
-				)
+				return err
 			}
-
 			return nil
 		},
 	)
@@ -151,10 +100,5 @@ func (s *Service) ExchangeActivation(
 		return nil, err
 	}
 
-	return &ExchangeActivationResult{
-		AccessToken:  accessToken,
-		RefreshToken: refreshToken,
-		TokenType:    "Bearer",
-		ExpiresIn:    AccessTokenExpiresIn(),
-	}, nil
+	return tokenPair, nil
 }

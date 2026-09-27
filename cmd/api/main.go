@@ -49,7 +49,7 @@ func main() {
 	authService := service.NewService(users, activations, refreshTokens, transactor, publicIDGenerator, accessTokens, "UZ", cfg.TelegramBot.Username)
 	userService := service.NewUserService(users)
 
-	authHandler := handler.NewAuthHandler(authService)
+	authHandler := handler.NewAuthHandler(authService, *cfg)
 	userHandler := handler.NewUserHandler(userService)
 
 	router := NewApiV1Router(Dependencies{

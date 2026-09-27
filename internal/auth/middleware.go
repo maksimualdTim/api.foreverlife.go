@@ -3,6 +3,7 @@ package auth
 import (
 	"net/http"
 
+	"api.foreverlire.pro/internal/auth/handler"
 	"api.foreverlire.pro/internal/httpx"
 )
 
@@ -19,10 +20,8 @@ func RequireAuth(
 			w http.ResponseWriter,
 			r *http.Request,
 		) {
-			token, ok := httpx.BearerToken(
-				r.Header.Get("Authorization"),
-			)
-			if !ok {
+			cookie, err := r.Cookie(handler.AccessTokenCookieName)
+			if err != nil || cookie.Value == "" {
 				httpx.WriteError(
 					w,
 					http.StatusUnauthorized,
@@ -33,7 +32,7 @@ func RequireAuth(
 				return
 			}
 
-			userID, err := tokens.Parse(token)
+			userID, err := tokens.Parse(cookie.Value)
 			if err != nil {
 				httpx.WriteError(
 					w,

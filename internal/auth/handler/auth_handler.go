@@ -6,10 +6,12 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"api.foreverlire.pro/internal/auth/model"
 	"api.foreverlire.pro/internal/auth/service"
+	"api.foreverlire.pro/internal/config"
 	"api.foreverlire.pro/internal/httpx"
 )
 
@@ -27,7 +29,12 @@ type AuthService interface {
 	ExchangeActivation(
 		ctx context.Context,
 		exchangeToken string,
-	) (*service.ExchangeActivationResult, error)
+	) (*service.TokenPair, error)
+
+	SearchSponsors(
+		ctx context.Context,
+		search string,
+	) ([]model.SponsorSearchResult, error)
 
 	Login(
 		ctx context.Context,
@@ -47,13 +54,16 @@ type AuthService interface {
 
 type authHandler struct {
 	service AuthService
+	cookies config.Config
 }
 
 func NewAuthHandler(
 	service AuthService,
+	cookies config.Config,
 ) *authHandler {
 	return &authHandler{
 		service: service,
+		cookies: cookies,
 	}
 }
 
@@ -253,13 +263,6 @@ func (h *authHandler) ActivationStatus(
 	)
 }
 
-type exchangeActivationResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-}
-
 func (h *authHandler) ExchangeActivation(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -328,21 +331,25 @@ func (h *authHandler) ExchangeActivation(
 		return
 	}
 
-	httpx.WriteJSON(
+	setAuthCookies(
 		w,
-		http.StatusOK,
-		exchangeActivationResponse{
-			AccessToken:  result.AccessToken,
-			RefreshToken: result.RefreshToken,
-			TokenType:    result.TokenType,
-			ExpiresIn:    result.ExpiresIn,
+		&service.TokenPair{
+			AccessToken:           result.AccessToken,
+			RefreshToken:          result.RefreshToken,
+			TokenType:             result.TokenType,
+			AccessTokenExpiresIn:  result.AccessTokenExpiresIn,
+			RefreshTokenExpiresIn: result.RefreshTokenExpiresIn,
 		},
+		h.cookies,
 	)
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type loginRequest struct {
 	Phone    string `json:"phone"`
 	Password string `json:"password"`
+	Rembmer  bool   `json:"remember"`
 }
 
 func (h *authHandler) Login(
@@ -351,9 +358,10 @@ func (h *authHandler) Login(
 ) {
 	var request loginRequest
 
-	if err := json.NewDecoder(r.Body).Decode(
-		&request,
-	); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(&request); err != nil {
 		httpx.WriteError(
 			w,
 			http.StatusBadRequest,
@@ -367,6 +375,7 @@ func (h *authHandler) Login(
 		r.Context(),
 		service.LoginInput{
 			Phone:    request.Phone,
+			Remember: request.Rembmer,
 			Password: request.Password,
 		},
 	)
@@ -385,6 +394,8 @@ func (h *authHandler) Login(
 	}
 
 	if err != nil {
+		log.Println(err)
+
 		httpx.WriteError(
 			w,
 			http.StatusInternalServerError,
@@ -394,30 +405,25 @@ func (h *authHandler) Login(
 		return
 	}
 
-	httpx.WriteJSON(
+	setAuthCookies(
 		w,
-		http.StatusOK,
-		newTokenResponse(result),
+		result,
+		h.cookies,
 	)
-}
 
-type refreshRequest struct {
-	RefreshToken string `json:"refresh_token"`
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *authHandler) Refresh(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
-	var request refreshRequest
-
-	if err := json.NewDecoder(r.Body).Decode(
-		&request,
-	); err != nil {
+	cookie, err := r.Cookie(RefreshTokenCookieName)
+	if err != nil {
 		httpx.WriteError(
 			w,
-			http.StatusBadRequest,
-			"INVALID_REQUEST",
+			http.StatusUnauthorized,
+			"INVALID_REFRESH_TOKEN",
 			"",
 		)
 		return
@@ -425,13 +431,18 @@ func (h *authHandler) Refresh(
 
 	result, err := h.service.Refresh(
 		r.Context(),
-		request.RefreshToken,
+		cookie.Value,
 	)
 
 	if errors.Is(
 		err,
 		service.ErrInvalidRefreshToken,
 	) {
+		clearAuthCookies(
+			w,
+			h.cookies,
+		)
+
 		httpx.WriteError(
 			w,
 			http.StatusUnauthorized,
@@ -442,6 +453,8 @@ func (h *authHandler) Refresh(
 	}
 
 	if err != nil {
+		log.Println(err)
+
 		httpx.WriteError(
 			w,
 			http.StatusInternalServerError,
@@ -451,39 +464,67 @@ func (h *authHandler) Refresh(
 		return
 	}
 
-	httpx.WriteJSON(
+	setAuthCookies(
 		w,
-		http.StatusOK,
-		newTokenResponse(result),
+		result,
+		h.cookies,
 	)
-}
 
-type logoutRequest struct {
-	RefreshToken string `json:"refresh_token"`
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *authHandler) Logout(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
-	var request logoutRequest
+	cookie, err := r.Cookie(RefreshTokenCookieName)
 
-	if err := json.NewDecoder(r.Body).Decode(
-		&request,
-	); err != nil {
-		httpx.WriteError(
-			w,
-			http.StatusBadRequest,
-			"INVALID_REQUEST",
-			"",
-		)
-		return
+	if err == nil && cookie.Value != "" {
+		if err := h.service.Logout(
+			r.Context(),
+			cookie.Value,
+		); err != nil {
+			log.Println(err)
+
+			httpx.WriteError(
+				w,
+				http.StatusInternalServerError,
+				"INTERNAL_ERROR",
+				"",
+			)
+			return
+		}
 	}
 
-	if err := h.service.Logout(
+	clearAuthCookies(
+		w,
+		h.cookies,
+	)
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type sponsorResponse struct {
+	ID        int64  `json:"id"`
+	PublicID  string `json:"public_id"`
+	Phone     string `json:"phone"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+}
+
+func (h *authHandler) SearchSponsors(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	search := strings.TrimSpace(
+		r.URL.Query().Get("search"),
+	)
+
+	results, err := h.service.SearchSponsors(
 		r.Context(),
-		request.RefreshToken,
-	); err != nil {
+		search,
+	)
+	if err != nil {
 		httpx.WriteError(
 			w,
 			http.StatusInternalServerError,
@@ -493,23 +534,28 @@ func (h *authHandler) Logout(
 		return
 	}
 
-	w.WriteHeader(http.StatusNoContent)
-}
+	data := make(
+		[]sponsorResponse,
+		0,
+		len(results),
+	)
 
-type tokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-}
-
-func newTokenResponse(
-	result *service.TokenPair,
-) tokenResponse {
-	return tokenResponse{
-		AccessToken:  result.AccessToken,
-		RefreshToken: result.RefreshToken,
-		TokenType:    result.TokenType,
-		ExpiresIn:    result.ExpiresIn,
+	for _, result := range results {
+		data = append(
+			data,
+			sponsorResponse{
+				ID:        result.ID,
+				PublicID:  result.PublicID,
+				Phone:     result.Phone,
+				FirstName: result.FirstName,
+				LastName:  result.LastName,
+			},
+		)
 	}
+
+	httpx.WriteJSON(
+		w,
+		http.StatusOK,
+		data,
+	)
 }

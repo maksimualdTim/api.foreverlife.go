@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"api.foreverlire.pro/internal/auth/model"
 	"api.foreverlire.pro/internal/auth/phone"
@@ -17,6 +18,7 @@ var ErrInvalidCredentials = errors.New(
 type LoginInput struct {
 	Phone    string
 	Password string
+	Remember bool
 }
 
 func (s *Service) Login(
@@ -69,6 +71,10 @@ func (s *Service) Login(
 	if !ok {
 		return nil, ErrInvalidCredentials
 	}
+	lifetime := model.RefreshTokenLifetime
+	if input.Remember {
+		lifetime = 365 * 24 * time.Hour // if remember then token valid for year
+	}
 
 	var result *TokenPair
 
@@ -78,6 +84,7 @@ func (s *Service) Login(
 			result, err = s.createTokenPair(
 				ctx,
 				targetUser.ID,
+				lifetime,
 			)
 
 			return err

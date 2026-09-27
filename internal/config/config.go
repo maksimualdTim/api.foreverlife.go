@@ -2,17 +2,25 @@ package config
 
 import (
 	"fmt"
+	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
 )
 
+type CookieConfig struct {
+	Secure   bool
+	SameSite http.SameSite
+	Domain   string
+}
 type Config struct {
 	DatabaseURL    string
 	User           UserConfig
 	TelegramBot    TelegramBot
 	AllowedOrigins []string
+	Cookie         CookieConfig
 }
 
 type UserConfig struct {
@@ -52,6 +60,11 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("AUTH_ACCESS_TOKEN_SECRET is required")
 	}
 
+	secure, err := strconv.ParseBool(os.Getenv("COOKIE_SECURE"))
+	if err != nil {
+		return nil, fmt.Errorf("COOKIE_SECURE is not bool")
+	}
+
 	return &Config{
 		DatabaseURL: databaseURL,
 		User: UserConfig{
@@ -65,6 +78,11 @@ func Load() (*Config, error) {
 		AllowedOrigins: parseCSV(
 			os.Getenv("CORS_ALLOWED_ORIGINS"),
 		),
+		Cookie: CookieConfig{
+			Secure:   secure,
+			SameSite: http.SameSiteLaxMode,
+			Domain:   os.Getenv("FRONTEND_DOMAIN"),
+		},
 	}, nil
 }
 

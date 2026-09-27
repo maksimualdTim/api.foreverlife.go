@@ -44,10 +44,6 @@ func (s *Service) ActivationStatus(
 		)
 	}
 
-	if activation.ConsumedAt != nil {
-		return "", ErrInvalidExchangeToken
-	}
-
 	if !activation.ExpiresAt.After(
 		time.Now().UTC(),
 	) {

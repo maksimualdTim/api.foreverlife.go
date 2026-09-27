@@ -21,9 +21,7 @@ type userService struct {
 	users Repository
 }
 
-func NewUserService(
-	users Repository,
-) *userService {
+func NewUserService(users Repository) *userService {
 	return &userService{
 		users: users,
 	}

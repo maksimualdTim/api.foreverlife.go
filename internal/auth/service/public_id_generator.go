@@ -13,7 +13,7 @@ const (
 
 	publicIDMax = uint64(1)<<publicIDBits - 1
 
-	publicIDAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+	publicIDAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 )
 
 var ErrPublicIDOutOfRange = errors.New(

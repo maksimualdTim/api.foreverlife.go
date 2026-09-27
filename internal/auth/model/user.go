@@ -52,3 +52,11 @@ type CreateParams struct {
 	SponsorID    *int64
 	Status       Status
 }
+
+type SponsorSearchResult struct {
+	ID        int64
+	PublicID  string
+	Phone     string
+	FirstName string
+	LastName  string
+}

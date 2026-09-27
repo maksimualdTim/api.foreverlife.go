@@ -126,17 +126,11 @@ func main() {
 
 	executor := database.NewExecutor(pool)
 
-	users := repository.NewUserRepository(
-		executor,
-	)
+	users := repository.NewUserRepository(executor)
 
-	transactor := database.NewTransactor(
-		pool,
-	)
+	transactor := database.NewTransactor(pool)
 
-	publicIDs := service.NewPublicIDGenerator(
-		cfg.User.PublicIdSecret,
-	)
+	publicIDs := service.NewPublicIDGenerator(cfg.User.PublicIdSecret)
 
 	var createdUser *model.User
 

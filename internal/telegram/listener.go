@@ -210,14 +210,15 @@ func (l *Listener) handleContact(
 		return l.sendText(
 			ctx,
 			message.Chat.ID,
-			"The Telegram phone number does not match the phone number used during registration.",
+			"Номер не совпадает с указанным при регистрации.",
 		)
 
 	case err != nil:
+		log.Println(err)
 		return l.sendText(
 			ctx,
 			message.Chat.ID,
-			"Activation could not be completed.",
+			"Активация аккаунта не может быть завершена по неизвестной причине.",
 		)
 	}
 
@@ -236,12 +237,12 @@ func (l *Listener) requestContact(
 		"sendMessage",
 		map[string]any{
 			"chat_id": chatID,
-			"text":    "Confirm your phone number to activate your account.",
+			"text":    "Чтобы подтвердить ваш номер, нажмите «Поделиться контактом». Мы сравним его с номером, указанным при регистрации.",
 			"reply_markup": map[string]any{
 				"keyboard": [][]any{
 					{
 						map[string]any{
-							"text":            "Confirm phone number",
+							"text":            "Поделиться контактом",
 							"request_contact": true,
 						},
 					},
@@ -263,7 +264,7 @@ func (l *Listener) sendActivationSuccess(
 		"sendMessage",
 		map[string]any{
 			"chat_id": chatID,
-			"text":    "Account activated successfully.",
+			"text":    "Номер  успешно подтверждён.✅",
 			"reply_markup": map[string]any{
 				"remove_keyboard": true,
 			},

@@ -346,3 +346,117 @@ func (r *Repository) FindByID(
 
 	return &result, nil
 }
+
+func (r *Repository) SearchSponsors(
+	ctx context.Context,
+	search string,
+	phoneSearch string,
+	limit int,
+) ([]model.SponsorSearchResult, error) {
+	rows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			id,
+			public_id,
+			phone,
+			first_name,
+			last_name
+		FROM users
+		WHERE status = 'active'
+		  AND deleted_at IS NULL
+		  AND (
+				public_id ILIKE $1 || '%'
+				OR first_name ILIKE '%' || $1 || '%'
+				OR last_name ILIKE '%' || $1 || '%'
+				OR (
+					first_name || ' ' || last_name
+				) ILIKE '%' || $1 || '%'
+				OR (
+					$2 <> ''
+					AND regexp_replace(
+						phone,
+						'\D',
+						'',
+						'g'
+					) ILIKE '%' || $2 || '%'
+				)
+		  )
+		ORDER BY
+			CASE
+				WHEN public_id = $1 THEN 0
+
+				WHEN public_id ILIKE $1 || '%' THEN 1
+
+				WHEN first_name ILIKE $1 || '%' THEN 2
+
+				WHEN last_name ILIKE $1 || '%' THEN 3
+
+				WHEN (
+					first_name || ' ' || last_name
+				) ILIKE $1 || '%' THEN 4
+
+				WHEN (
+					$2 <> ''
+					AND regexp_replace(
+						phone,
+						'\D',
+						'',
+						'g'
+					) ILIKE $2 || '%'
+				) THEN 5
+
+				ELSE 6
+			END,
+			first_name,
+			last_name
+		LIMIT $3
+		`,
+		search,
+		phoneSearch,
+		limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"search sponsors: %w",
+			err,
+		)
+	}
+	defer rows.Close()
+
+	results := make(
+		[]model.SponsorSearchResult,
+		0,
+	)
+
+	for rows.Next() {
+		var result model.SponsorSearchResult
+
+		if err := rows.Scan(
+			&result.ID,
+			&result.PublicID,
+			&result.Phone,
+			&result.FirstName,
+			&result.LastName,
+		); err != nil {
+			return nil, fmt.Errorf(
+				"scan sponsor: %w",
+				err,
+			)
+		}
+
+		results = append(
+			results,
+			result,
+		)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(
+			"iterate sponsors: %w",
+			err,
+		)
+	}
+
+	return results, nil
+}

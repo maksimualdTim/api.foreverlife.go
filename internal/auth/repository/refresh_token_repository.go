@@ -137,3 +137,29 @@ func (r *refreshTokenRepository) Revoke(
 
 	return nil
 }
+
+func (r *refreshTokenRepository) Delete(
+	ctx context.Context,
+	tokenID int64,
+) error {
+	result, err := r.db.Exec(
+		ctx,
+		`
+		DELETE FROM refresh_tokens
+		WHERE id = $1
+		`,
+		tokenID,
+	)
+	if err != nil {
+		return fmt.Errorf(
+			"delete refresh token: %w",
+			err,
+		)
+	}
+
+	if result.RowsAffected() != 1 {
+		return model.ErrRefreshTokenNotFound
+	}
+
+	return nil
+}
