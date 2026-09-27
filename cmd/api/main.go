@@ -10,6 +10,7 @@ import (
 	"api.foreverlire.pro/internal/auth/service"
 	"api.foreverlire.pro/internal/config"
 	"api.foreverlire.pro/internal/database"
+	"api.foreverlire.pro/internal/httpx"
 	"api.foreverlire.pro/internal/telegram"
 )
 
@@ -56,6 +57,11 @@ func main() {
 		Users:        userHandler,
 		AccessTokens: accessTokens,
 	})
+
+	router = httpx.CORS(
+		cfg.AllowedOrigins,
+		router,
+	)
 
 	telegramClient := telegram.NewClient(
 		cfg.TelegramBot.Token,

@@ -3,14 +3,16 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	DatabaseURL string
-	User        UserConfig
-	TelegramBot TelegramBot
+	DatabaseURL    string
+	User           UserConfig
+	TelegramBot    TelegramBot
+	AllowedOrigins []string
 }
 
 type UserConfig struct {
@@ -60,5 +62,30 @@ func Load() (*Config, error) {
 			Token:    telegramBotToken,
 			Username: telegramBotUsername,
 		},
+		AllowedOrigins: parseCSV(
+			os.Getenv("CORS_ALLOWED_ORIGINS"),
+		),
 	}, nil
+}
+
+func parseCSV(
+	value string,
+) []string {
+	var result []string
+
+	for _, item := range strings.Split(
+		value,
+		",",
+	) {
+		item = strings.TrimSpace(item)
+
+		if item != "" {
+			result = append(
+				result,
+				item,
+			)
+		}
+	}
+
+	return result
 }
