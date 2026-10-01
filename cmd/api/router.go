@@ -61,7 +61,7 @@ func NewApiV1Router(
 
 	mux.HandleFunc("POST /api/v1/auth/login", deps.Auth.Login)
 	mux.HandleFunc("POST /api/v1/auth/refresh", deps.Auth.Refresh)
-	mux.Handle("POST /api/v1/auth/logout", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Auth.Logout)))
+	mux.HandleFunc("POST /api/v1/auth/logout", deps.Auth.Logout)
 
 	mux.Handle("GET /api/v1/users/me", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Users.Me)))
 

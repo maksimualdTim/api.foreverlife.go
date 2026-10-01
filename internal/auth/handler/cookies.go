@@ -71,7 +71,7 @@ func clearAuthCookies(
 		&http.Cookie{
 			Name:     RefreshTokenCookieName,
 			Value:    "",
-			Path:     "/api/v1/auth",
+			Path:     "/",
 			Domain:   config.Cookie.Domain,
 			MaxAge:   -1,
 			Expires:  time.Unix(1, 0),
