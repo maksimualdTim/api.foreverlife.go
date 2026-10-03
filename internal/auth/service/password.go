@@ -1,9 +1,11 @@
 package service
 
 import (
+	"crypto/md5"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -48,6 +50,55 @@ func HashPassword(password string) (string, error) {
 		saltEncoded,
 		hashEncoded,
 	), nil
+}
+
+type passwordVerificationResult struct {
+	Valid       bool
+	NeedsRehash bool
+}
+
+func (s *Service) verifyUserPassword(
+	password string,
+	passwordHash string,
+) (passwordVerificationResult, error) {
+	if strings.HasPrefix(
+		passwordHash,
+		legacyPasswordPrefix,
+	) {
+		if s.legacyPasswordPepper == "" {
+			return passwordVerificationResult{},
+				fmt.Errorf(
+					"legacy password pepper is not configured",
+				)
+		}
+
+		valid := VerifyLegacyPassword(
+			password,
+			passwordHash,
+			s.legacyPasswordPepper,
+		)
+
+		return passwordVerificationResult{
+			Valid:       valid,
+			NeedsRehash: valid,
+		}, nil
+	}
+
+	valid, err := VerifyPassword(
+		password,
+		passwordHash,
+	)
+	if err != nil {
+		return passwordVerificationResult{},
+			fmt.Errorf(
+				"verify password: %w",
+				err,
+			)
+	}
+
+	return passwordVerificationResult{
+		Valid: valid,
+	}, nil
 }
 
 func VerifyPassword(
@@ -136,4 +187,44 @@ func ValidatePassword(password string) error {
 	}
 
 	return nil
+}
+
+const legacyPasswordPrefix = "$legacy$"
+
+func VerifyLegacyPassword(
+	password string,
+	passwordHash string,
+	pepper string,
+) bool {
+	if !strings.HasPrefix(
+		passwordHash,
+		legacyPasswordPrefix,
+	) {
+		return false
+	}
+
+	expectedHash := strings.TrimPrefix(
+		passwordHash,
+		legacyPasswordPrefix,
+	)
+
+	hp := md5.Sum([]byte(password))
+	hashedPassword := hex.EncodeToString(hp[:])
+
+	hs := md5.Sum([]byte(pepper))
+	hashedPepper := hex.EncodeToString(hs[:])
+
+	value :=
+		pepper +
+			hashedPassword +
+			hashedPepper +
+			pepper
+
+	hf := md5.Sum([]byte(value))
+	actualHash := hex.EncodeToString(hf[:])
+
+	return subtle.ConstantTimeCompare(
+		[]byte(actualHash),
+		[]byte(expectedHash),
+	) == 1
 }

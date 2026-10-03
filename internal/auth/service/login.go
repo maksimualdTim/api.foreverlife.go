@@ -37,6 +37,8 @@ func (s *Service) Login(
 		return nil, ErrInvalidCredentials
 	}
 
+	password := input.Password
+
 	targetUser, err := s.users.FindByPhone(
 		ctx,
 		normalizedPhone,
@@ -57,37 +59,68 @@ func (s *Service) Login(
 		return nil, ErrInvalidCredentials
 	}
 
-	ok, err := VerifyPassword(
-		input.Password,
+	verification, err := s.verifyUserPassword(
+		password,
 		targetUser.PasswordHash,
 	)
 	if err != nil {
-		return nil, fmt.Errorf(
-			"verify password: %w",
-			err,
-		)
+		return nil, err
 	}
 
-	if !ok {
+	if !verification.Valid {
 		return nil, ErrInvalidCredentials
 	}
+
 	lifetime := model.RefreshTokenLifetime
+
 	if input.Remember {
-		lifetime = 365 * 24 * time.Hour // if remember then token valid for year
+		lifetime = 365 * 24 * time.Hour
 	}
 
-	var result *TokenPair
+	var (
+		result          *TokenPair
+		newPasswordHash string
+	)
+
+	if verification.NeedsRehash {
+		newPasswordHash, err = HashPassword(password)
+		if err != nil {
+			return nil, fmt.Errorf(
+				"rehash legacy password: %w",
+				err,
+			)
+		}
+	}
 
 	err = s.transactor.WithinTransaction(
 		ctx,
 		func(ctx context.Context) error {
+			if verification.NeedsRehash {
+				if err := s.users.UpdatePasswordHash(
+					ctx,
+					targetUser.ID,
+					newPasswordHash,
+				); err != nil {
+					return fmt.Errorf(
+						"upgrade legacy password hash: %w",
+						err,
+					)
+				}
+			}
+
 			result, err = s.createTokenPair(
 				ctx,
 				targetUser.ID,
 				lifetime,
 			)
+			if err != nil {
+				return fmt.Errorf(
+					"create token pair: %w",
+					err,
+				)
+			}
 
-			return err
+			return nil
 		},
 	)
 	if err != nil {

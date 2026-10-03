@@ -10,12 +10,13 @@ import (
 )
 
 type Service struct {
-	users         UserRepository
-	activations   ActivationRepository
-	refreshTokens RefreshTokenRepository
-	transactor    Transactor
-	publicIDs     PublicIDGenerator
-	accessTokens  AccessTokens
+	users                UserRepository
+	activations          ActivationRepository
+	refreshTokens        RefreshTokenRepository
+	transactor           Transactor
+	publicIDs            PublicIDGenerator
+	accessTokens         AccessTokens
+	legacyPasswordPepper string
 
 	defaultPhoneRegion  string
 	telegramBotUsername string
@@ -28,18 +29,18 @@ func NewService(
 	transactor Transactor,
 	publicIDs PublicIDGenerator,
 	accessTokens AccessTokens,
-	defaultPhoneRegion string,
-	telegramBotUsername string,
+	legacyPasswordPepper, defaultPhoneRegion, telegramBotUsername string,
 ) *Service {
 	return &Service{
-		users:               users,
-		activations:         activations,
-		refreshTokens:       refreshTokens,
-		transactor:          transactor,
-		publicIDs:           publicIDs,
-		accessTokens:        accessTokens,
-		defaultPhoneRegion:  defaultPhoneRegion,
-		telegramBotUsername: telegramBotUsername,
+		users:                users,
+		activations:          activations,
+		refreshTokens:        refreshTokens,
+		transactor:           transactor,
+		publicIDs:            publicIDs,
+		accessTokens:         accessTokens,
+		legacyPasswordPepper: legacyPasswordPepper,
+		defaultPhoneRegion:   defaultPhoneRegion,
+		telegramBotUsername:  telegramBotUsername,
 	}
 }
 

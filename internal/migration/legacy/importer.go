@@ -583,7 +583,7 @@ func (i *Importer) importUsers(
 			publicID,
 			legacyUser.FirstName,
 			legacyUser.LastName,
-			legacyUser.Phone,
+			"+"+legacyUser.Phone,
 			passwordHash,
 			role,
 			status,

@@ -21,6 +21,7 @@ type Config struct {
 	TelegramBot    TelegramBot
 	AllowedOrigins []string
 	Cookie         CookieConfig
+	LegacyPepper   string
 }
 
 type UserConfig struct {
@@ -65,6 +66,12 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("COOKIE_SECURE is not bool")
 	}
 
+	pepper := os.Getenv("UCMS_PEPPER")
+
+	if pepper == "" {
+		return nil, fmt.Errorf("UCMS_PEPPER is required")
+	}
+
 	return &Config{
 		DatabaseURL: databaseURL,
 		User: UserConfig{
@@ -83,6 +90,7 @@ func Load() (*Config, error) {
 			SameSite: http.SameSiteLaxMode,
 			Domain:   os.Getenv("FRONTEND_DOMAIN"),
 		},
+		LegacyPepper: pepper,
 	}, nil
 }
 

@@ -46,7 +46,7 @@ func main() {
 	publicIDGenerator := service.NewPublicIDGenerator(cfg.User.PublicIdSecret)
 
 	accessTokens := service.NewAccessTokenGenerator(cfg.User.AccessTokenSecret)
-	authService := service.NewService(users, activations, refreshTokens, transactor, publicIDGenerator, accessTokens, "UZ", cfg.TelegramBot.Username)
+	authService := service.NewService(users, activations, refreshTokens, transactor, publicIDGenerator, accessTokens, cfg.LegacyPepper, "UZ", cfg.TelegramBot.Username)
 	userService := service.NewUserService(users)
 
 	authHandler := handler.NewAuthHandler(authService, *cfg)

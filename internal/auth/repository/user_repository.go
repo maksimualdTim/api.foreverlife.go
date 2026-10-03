@@ -460,3 +460,34 @@ func (r *Repository) SearchSponsors(
 
 	return results, nil
 }
+
+func (r *Repository) UpdatePasswordHash(
+	ctx context.Context,
+	userID int64,
+	passwordHash string,
+) error {
+	result, err := r.db.Exec(
+		ctx,
+		`
+		UPDATE users
+		SET
+			password_hash = $2,
+			updated_at = NOW()
+		WHERE id = $1
+		`,
+		userID,
+		passwordHash,
+	)
+	if err != nil {
+		return fmt.Errorf(
+			"update password hash: %w",
+			err,
+		)
+	}
+
+	if result.RowsAffected() != 1 {
+		return model.ErrUserNotFound
+	}
+
+	return nil
+}

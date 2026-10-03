@@ -11,7 +11,7 @@ type DBTX interface {
 	Exec(
 		ctx context.Context,
 		sql string,
-		arguments ...any,
+		args ...any,
 	) (pgconn.CommandTag, error)
 
 	Query(

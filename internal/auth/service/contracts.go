@@ -46,6 +46,12 @@ type UserRepository interface {
 		telegramUserID int64,
 		telegramUsername *string,
 	) error
+
+	UpdatePasswordHash(
+		ctx context.Context,
+		userID int64,
+		passwordHash string,
+	) error
 }
 
 type ActivationRepository interface {
