@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"api.foreverlire.pro/internal/auth/model"
 	"api.foreverlire.pro/internal/auth/service"
 	"api.foreverlire.pro/internal/httpx"
+	"github.com/shopspring/decimal"
 )
 
 type UserService interface {
@@ -30,20 +30,11 @@ func NewUserHandler(
 }
 
 type meResponse struct {
-	ID       int64  `json:"id"`
-	PublicID string `json:"public_id"`
-
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Phone     string `json:"phone"`
-
-	TelegramUsername *string `json:"telegram_username"`
-
-	Status model.Status `json:"status"`
-
-	PhoneVerifiedAt *time.Time `json:"phone_verified_at"`
-	ActivatedAt     *time.Time `json:"activated_at"`
-	CreatedAt       time.Time  `json:"created_at"`
+	PublicID  string          `json:"public_id"`
+	Balance   decimal.Decimal `json:"balance"`
+	FirstName string          `json:"first_name"`
+	LastName  string          `json:"last_name"`
+	Phone     string          `json:"phone"`
 }
 
 func (h *userHandler) Me(
@@ -94,20 +85,11 @@ func (h *userHandler) Me(
 		w,
 		http.StatusOK,
 		meResponse{
-			ID:       targetUser.ID,
-			PublicID: targetUser.PublicID,
-
+			PublicID:  targetUser.PublicID,
+			Balance:   targetUser.Balance,
 			FirstName: targetUser.FirstName,
 			LastName:  targetUser.LastName,
 			Phone:     targetUser.Phone,
-
-			TelegramUsername: targetUser.TelegramUsername,
-
-			Status: targetUser.Status,
-
-			PhoneVerifiedAt: targetUser.PhoneVerifiedAt,
-			ActivatedAt:     targetUser.ActivatedAt,
-			CreatedAt:       targetUser.CreatedAt,
 		},
 	)
 }

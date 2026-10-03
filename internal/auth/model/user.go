@@ -3,6 +3,8 @@ package model
 import (
 	"errors"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 type Status string
@@ -25,6 +27,8 @@ type User struct {
 
 	FirstName string
 	LastName  string
+
+	Balance decimal.Decimal
 
 	Phone        string
 	PasswordHash string
