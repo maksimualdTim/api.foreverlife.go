@@ -43,7 +43,7 @@ func (s *Service) Logout(
 		return nil
 	}
 
-	if err := s.refreshTokens.Revoke(
+	if err := s.refreshTokens.Delete(
 		ctx,
 		refreshToken.ID,
 	); err != nil {

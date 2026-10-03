@@ -5,13 +5,16 @@ import (
 	"errors"
 	"log"
 
-	"api.foreverlire.pro/internal/auth/handler"
-	"api.foreverlire.pro/internal/auth/repository"
-	"api.foreverlire.pro/internal/auth/service"
+	authHandlerPkg "api.foreverlire.pro/internal/auth/handler"
+	authRepositoryPkg "api.foreverlire.pro/internal/auth/repository"
+	authServicePkg "api.foreverlire.pro/internal/auth/service"
 	"api.foreverlire.pro/internal/config"
 	"api.foreverlire.pro/internal/database"
 	"api.foreverlire.pro/internal/httpx"
 	"api.foreverlire.pro/internal/telegram"
+	treeHandlerPkg "api.foreverlire.pro/internal/tree/handler"
+	treeRepositoryPkg "api.foreverlire.pro/internal/tree/repository"
+	treeServicePkg "api.foreverlire.pro/internal/tree/service"
 )
 
 func main() {
@@ -37,24 +40,28 @@ func main() {
 
 	executor := database.NewExecutor(pool)
 
-	users := repository.NewUserRepository(executor)
-	activations := repository.NewActivationRepository(executor)
-	refreshTokens := repository.NewRefreshTokenRepository(executor)
+	users := authRepositoryPkg.NewUserRepository(executor)
+	activations := authRepositoryPkg.NewActivationRepository(executor)
+	refreshTokens := authRepositoryPkg.NewRefreshTokenRepository(executor)
+	treeRepository := treeRepositoryPkg.NewTreeRepository(executor)
 
 	transactor := database.NewTransactor(pool)
 
-	publicIDGenerator := service.NewPublicIDGenerator(cfg.User.PublicIdSecret)
+	publicIDGenerator := authServicePkg.NewPublicIDGenerator(cfg.User.PublicIdSecret)
 
-	accessTokens := service.NewAccessTokenGenerator(cfg.User.AccessTokenSecret)
-	authService := service.NewService(users, activations, refreshTokens, transactor, publicIDGenerator, accessTokens, cfg.LegacyPepper, "UZ", cfg.TelegramBot.Username)
-	userService := service.NewUserService(users)
+	accessTokens := authServicePkg.NewAccessTokenGenerator(cfg.User.AccessTokenSecret)
+	authService := authServicePkg.NewService(users, activations, refreshTokens, transactor, publicIDGenerator, accessTokens, cfg.LegacyPepper, "UZ", cfg.TelegramBot.Username)
+	userService := authServicePkg.NewUserService(users)
+	treeService := treeServicePkg.NewTreeService(treeRepository)
 
-	authHandler := handler.NewAuthHandler(authService, *cfg)
-	userHandler := handler.NewUserHandler(userService)
+	authHandler := authHandlerPkg.NewAuthHandler(authService, *cfg)
+	userHandler := authHandlerPkg.NewUserHandler(userService)
+	treeHandler := treeHandlerPkg.NewTreeHandler(treeService)
 
 	router := NewApiV1Router(Dependencies{
 		Auth:         authHandler,
 		Users:        userHandler,
+		Tree:         treeHandler,
 		AccessTokens: accessTokens,
 	})
 
