@@ -20,6 +20,9 @@ migration-down:
 migration-status:
 	$(GOOSE) -dir $(MIGRATIONS_DIR) postgres "$(DATABASE_URL)" status
 
+legacy-import:
+	go run ./cmd/legacy-import
+
 dev:
 	go run $(API_PATH)
 
