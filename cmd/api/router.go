@@ -54,11 +54,18 @@ type TreeHandler interface {
 		r *http.Request,
 	)
 }
+type StatusHandler interface {
+	GetOverview(
+		w http.ResponseWriter,
+		r *http.Request,
+	)
+}
 
 type Dependencies struct {
 	Auth         AuthHandler
 	Users        UserHandler
 	Tree         TreeHandler
+	Status       StatusHandler
 	AccessTokens auth.AccessTokenParser
 }
 
@@ -82,6 +89,7 @@ func NewApiV1Router(
 	// tree
 	mux.Handle("GET /api/v1/tree/search", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Tree.Search)))
 	mux.Handle("GET /api/v1/tree/{publicId}", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Tree.GetTree)))
+	mux.Handle("GET /api/v1/tree/status", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Status.GetOverview)))
 
 	return mux
 }

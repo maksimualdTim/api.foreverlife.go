@@ -53,15 +53,18 @@ func main() {
 	authService := authServicePkg.NewService(users, activations, refreshTokens, transactor, publicIDGenerator, accessTokens, cfg.LegacyPepper, "UZ", cfg.TelegramBot.Username)
 	userService := authServicePkg.NewUserService(users)
 	treeService := treeServicePkg.NewTreeService(treeRepository)
+	statusService := treeServicePkg.NewStatusService(treeRepository)
 
 	authHandler := authHandlerPkg.NewAuthHandler(authService, *cfg)
 	userHandler := authHandlerPkg.NewUserHandler(userService)
 	treeHandler := treeHandlerPkg.NewTreeHandler(treeService)
+	statushandler := treeHandlerPkg.NewStatusHandler(statusService)
 
 	router := NewApiV1Router(Dependencies{
 		Auth:         authHandler,
 		Users:        userHandler,
 		Tree:         treeHandler,
+		Status:       statushandler,
 		AccessTokens: accessTokens,
 	})
 

@@ -2,11 +2,6 @@ package model
 
 import "time"
 
-type PartnerStatus struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
-}
-
 type BinaryTreeSlot struct {
 	Position string           `json:"position"`
 	Node     *PartnerTreeNode `json:"node"`
@@ -56,6 +51,8 @@ type TreeRow struct {
 
 	LeftVolume  float64
 	RightVolume float64
+
+	Rank PartnerRank
 
 	RegisteredAt time.Time
 }

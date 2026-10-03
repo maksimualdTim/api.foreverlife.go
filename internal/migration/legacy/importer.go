@@ -124,6 +124,19 @@ func (i *Importer) Run(
 		len(legacyUsers),
 	)
 
+	legacyRanks, err := i.loadRanks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"load legacy ranks: %w",
+			err,
+		)
+	}
+
+	i.logger.Printf(
+		"loaded %d legacy ranks",
+		len(legacyRanks),
+	)
+
 	tx, err := i.targetDB.BeginTx(
 		ctx,
 		&sql.TxOptions{
@@ -173,6 +186,20 @@ func (i *Importer) Run(
 		)
 	}
 
+	i.logger.Printf("importing ranks")
+
+	if err := i.importRanks(
+		ctx,
+		tx,
+		legacyRanks,
+		mapping,
+	); err != nil {
+		return nil, fmt.Errorf(
+			"import ranks: %w",
+			err,
+		)
+	}
+
 	i.logger.Printf("building binary tree")
 
 	nodes, err := buildTree(
@@ -209,10 +236,7 @@ func (i *Importer) Run(
 		return nil, err
 	}
 
-	report := buildReport(
-		legacyUsers,
-		nodes,
-	)
+	report := buildReport(nodes)
 
 	report.UsersUpdated = len(legacyUsers)
 
@@ -613,31 +637,6 @@ func legacyPasswordHash(
 	return "$legacy$" + hash
 }
 
-func parseTelegramUserID(
-	raw string,
-) (*int64, error) {
-	raw = strings.TrimSpace(raw)
-
-	if raw == "" || raw == "0" {
-		return nil, nil
-	}
-
-	id, err := strconv.ParseInt(
-		raw,
-		10,
-		64,
-	)
-	if err != nil {
-		return nil, fmt.Errorf(
-			"invalid telegram user id %q: %w",
-			raw,
-			err,
-		)
-	}
-
-	return &id, nil
-}
-
 func legacyTimestamp(
 	value int64,
 ) time.Time {
@@ -713,49 +712,6 @@ func (i *Importer) importSponsors(
 	}
 
 	return nil
-}
-
-func (i *Importer) loadTargetUsers(
-	ctx context.Context,
-) (map[string]int64, error) {
-	rows, err := i.targetDB.QueryContext(
-		ctx,
-		`
-		SELECT
-			id,
-			public_id
-		FROM users
-		WHERE public_id IS NOT NULL
-		`,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	result := make(map[string]int64)
-
-	for rows.Next() {
-		var (
-			id       int64
-			publicID string
-		)
-
-		if err := rows.Scan(
-			&id,
-			&publicID,
-		); err != nil {
-			return nil, err
-		}
-
-		result[publicID] = id
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return result, nil
 }
 
 func buildTree(
@@ -970,6 +926,7 @@ func ensureTargetEmpty(
 	tx *sql.Tx,
 ) error {
 	tables := []string{
+		"user_rank_history",
 		"binary_tree_volumes",
 		"binary_tree_nodes",
 		"users",
@@ -1012,7 +969,6 @@ func ensureTargetEmpty(
 }
 
 func buildReport(
-	users []legacyUser,
 	nodes map[int64]*treeNode,
 ) *Report {
 	report := &Report{
@@ -1271,4 +1227,141 @@ func (i *Importer) persistTree(
 	}
 
 	return nil
+}
+
+func (i *Importer) importRanks(
+	ctx context.Context,
+	tx *sql.Tx,
+	ranks []legacyRank,
+	mapping userMapping,
+) error {
+	stmt, err := tx.PrepareContext(
+		ctx,
+		`
+		INSERT INTO user_rank_history (
+			user_id,
+			rank,
+			awarded_at
+		)
+		VALUES (
+			$1,
+			$2,
+			$3
+		)
+		`,
+	)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	for _, legacyRank := range ranks {
+		userID, ok := mapping[legacyRank.LegacyUserKey]
+		if !ok {
+			return fmt.Errorf(
+				"user mapping not found for rank: legacy_key=%d",
+				legacyRank.LegacyUserKey,
+			)
+		}
+
+		awardedAt := time.Unix(
+			legacyRank.AwardedAt,
+			0,
+		)
+
+		if _, err := stmt.ExecContext(
+			ctx,
+			userID,
+			legacyRank.Rank,
+			awardedAt,
+		); err != nil {
+			return fmt.Errorf(
+				"insert rank: legacy_key=%d rank=%d: %w",
+				legacyRank.LegacyUserKey,
+				legacyRank.Rank,
+				err,
+			)
+		}
+	}
+
+	return nil
+}
+
+type legacyRank struct {
+	LegacyUserKey int64
+	Rank          int16
+	AwardedAt     int64
+}
+
+func (i *Importer) loadRanks(
+	ctx context.Context,
+) ([]legacyRank, error) {
+	rows, err := i.legacyDB.QueryContext(
+		ctx,
+		`
+		SELECT
+			ranked.user_key,
+			ranked.rank,
+			ranked.awarded_at
+		FROM (
+			SELECT
+				u.`+"`key`"+` AS user_key,
+				urh.rank,
+				urh.awarded_at,
+
+				ROW_NUMBER() OVER (
+					PARTITION BY urh.user_id
+					ORDER BY
+						urh.awarded_at DESC,
+						urh.id DESC
+				) AS row_num
+
+			FROM user_rank_history urh
+
+			INNER JOIN users u
+				ON u.id = urh.user_id
+
+			WHERE u.`+"`key`"+` > 0
+		) ranked
+
+		WHERE ranked.row_num = 1
+		`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var result []legacyRank
+
+	for rows.Next() {
+		var rank legacyRank
+
+		if err := rows.Scan(
+			&rank.LegacyUserKey,
+			&rank.Rank,
+			&rank.AwardedAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if rank.Rank < -1 || rank.Rank > 9 {
+			return nil, fmt.Errorf(
+				"invalid legacy rank: user_key=%d rank=%d",
+				rank.LegacyUserKey,
+				rank.Rank,
+			)
+		}
+
+		result = append(
+			result,
+			rank,
+		)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return result, nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"api.foreverlire.pro/internal/database"
 	"api.foreverlire.pro/internal/tree/model"
+	"github.com/jackc/pgx/v5"
 )
 
 type treeRepository struct {
@@ -119,6 +120,8 @@ func (r *treeRepository) GetSubtree(
 				0
 			)::double precision,
 
+			COALESCE(current_rank.rank, -1),
+
 			u.created_at
 
 		FROM tree
@@ -145,6 +148,17 @@ func (r *treeRepository) GetSubtree(
 
 		LEFT JOIN binary_tree_volumes volumes
 			ON volumes.user_id = tree.user_id
+
+		LEFT JOIN LATERAL (
+			SELECT urh.rank
+			FROM user_rank_history urh
+			WHERE urh.user_id = tree.user_id
+			ORDER BY
+				urh.awarded_at DESC,
+				urh.id DESC
+			LIMIT 1
+		) current_rank
+			ON TRUE
 
 		ORDER BY tree.depth, tree.user_id
 		`,
@@ -182,6 +196,8 @@ func (r *treeRepository) GetSubtree(
 
 			&row.LeftVolume,
 			&row.RightVolume,
+
+			&row.Rank,
 
 			&row.RegisteredAt,
 		); err != nil {
@@ -337,4 +353,134 @@ func onlyDigits(value string) string {
 	}
 
 	return builder.String()
+}
+
+func (r *treeRepository) GetUpgradeVolumes(
+	ctx context.Context,
+	userID int64,
+) (model.TreeVolumes, error) {
+	var result model.TreeVolumes
+
+	err := r.db.QueryRow(
+		ctx,
+		`
+		SELECT
+			COALESCE(
+				left_volume_with_upgrade,
+				0
+			)::double precision,
+
+			COALESCE(
+				right_volume_with_upgrade,
+				0
+			)::double precision
+
+		FROM binary_tree_volumes
+
+		WHERE user_id = $1
+		`,
+		userID,
+	).Scan(
+		&result.Left,
+		&result.Right,
+	)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return model.TreeVolumes{}, nil
+	}
+
+	if err != nil {
+		return model.TreeVolumes{}, fmt.Errorf(
+			"get binary volumes: %w",
+			err,
+		)
+	}
+
+	return result, nil
+}
+
+func (r *treeRepository) GetDirectPartners(
+	ctx context.Context,
+	userID int64,
+) ([]model.DirectPartner, error) {
+	rows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			u.public_id,
+			u.first_name,
+			u.last_name,
+
+			COALESCE(
+				current_rank.rank,
+				-1
+			)
+
+		FROM users u
+
+		LEFT JOIN LATERAL (
+			SELECT urh.rank
+
+			FROM user_rank_history urh
+
+			WHERE urh.user_id = u.id
+
+			ORDER BY
+				urh.awarded_at DESC,
+				urh.id DESC
+
+			LIMIT 1
+		) current_rank
+			ON TRUE
+
+		WHERE u.sponsor_id = $1
+
+		  AND u.deleted_at IS NULL
+
+		ORDER BY
+			current_rank.rank DESC NULLS LAST,
+			u.first_name,
+			u.last_name
+		`,
+		userID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"get direct partners: %w",
+			err,
+		)
+	}
+	defer rows.Close()
+
+	var result []model.DirectPartner
+
+	for rows.Next() {
+		var partner model.DirectPartner
+
+		if err := rows.Scan(
+			&partner.PublicID,
+			&partner.FirstName,
+			&partner.LastName,
+			&partner.Rank,
+		); err != nil {
+			return nil, fmt.Errorf(
+				"scan direct partner: %w",
+				err,
+			)
+		}
+
+		result = append(
+			result,
+			partner,
+		)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(
+			"iterate direct partners: %w",
+			err,
+		)
+	}
+
+	return result, nil
 }

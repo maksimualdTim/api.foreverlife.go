@@ -108,10 +108,7 @@ func buildTreeResponse(
 
 			RegisteredAt: &row.RegisteredAt,
 
-			Status: model.PartnerStatus{
-				Code: "leader",
-				Name: "Leader",
-			},
+			Status: *row.Rank.Status(),
 
 			// Children are actually loaded for this node
 			// only when it is not the last requested level.
