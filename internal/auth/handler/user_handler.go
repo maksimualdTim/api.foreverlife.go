@@ -32,6 +32,7 @@ func NewUserHandler(
 type meResponse struct {
 	PublicID  string          `json:"public_id"`
 	Balance   decimal.Decimal `json:"balance"`
+	Role      model.Role      `json:"role"`
 	FirstName string          `json:"first_name"`
 	LastName  string          `json:"last_name"`
 	Phone     string          `json:"phone"`
@@ -89,6 +90,7 @@ func (h *userHandler) Me(
 			Balance:   targetUser.Balance,
 			FirstName: targetUser.FirstName,
 			LastName:  targetUser.LastName,
+			Role:      targetUser.Role,
 			Phone:     targetUser.Phone,
 		},
 	)

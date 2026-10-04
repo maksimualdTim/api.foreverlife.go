@@ -21,6 +21,16 @@ var (
 	ErrPublicIDCollision  = errors.New("public id collision")
 )
 
+type Role string
+
+const (
+	AdminRole       = "admin"
+	PartnerRole     = "partner"
+	ManagerRole     = "manager"
+	AccountantRole  = "accountant"
+	StorekeeperRole = "storekeeper"
+)
+
 type User struct {
 	ID       int64
 	PublicID string
@@ -39,6 +49,8 @@ type User struct {
 	TelegramUsername *string
 
 	Status Status
+
+	Role Role
 
 	PhoneVerifiedAt *time.Time
 	ActivatedAt     *time.Time
