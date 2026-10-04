@@ -23,6 +23,11 @@ type TreeRepository interface {
 		query string,
 		limit int,
 	) ([]model.TreeSearchResult, error)
+
+	GetPersonalPartners(
+		ctx context.Context,
+		params model.PersonalPartnersParams,
+	) (*model.PersonalPartnersResult, error)
 }
 
 type service struct {
@@ -209,4 +214,76 @@ func (s *service) Search(
 		query,
 		limit,
 	)
+}
+
+const (
+	defaultPersonalPartnersPerPage = 20
+	maxPersonalPartnersPerPage     = 100
+)
+
+type GetPersonalPartnersInput struct {
+	Page    int
+	PerPage int
+	Query   string
+}
+
+func (s *service) GetPersonalPartners(
+	ctx context.Context,
+	userID int64,
+	input GetPersonalPartnersInput,
+) (*model.PersonalPartnersResponse, error) {
+	page := input.Page
+	if page <= 0 {
+		page = 1
+	}
+
+	perPage := input.PerPage
+	if perPage <= 0 {
+		perPage = defaultPersonalPartnersPerPage
+	}
+
+	if perPage > maxPersonalPartnersPerPage {
+		perPage = maxPersonalPartnersPerPage
+	}
+
+	offset := (page - 1) * perPage
+
+	result, err := s.tree.GetPersonalPartners(
+		ctx,
+		model.PersonalPartnersParams{
+			UserID: userID,
+
+			Query: strings.TrimSpace(
+				input.Query,
+			),
+
+			Limit:  perPage,
+			Offset: offset,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"get personal partners: %w",
+			err,
+		)
+	}
+
+	totalPages := 0
+
+	if result.Total > 0 {
+		totalPages = int(
+			(result.Total + int64(perPage) - 1) /
+				int64(perPage),
+		)
+	}
+
+	return &model.PersonalPartnersResponse{
+		Items: result.Items,
+
+		Page:    page,
+		PerPage: perPage,
+
+		Total:      result.Total,
+		TotalPages: totalPages,
+	}, nil
 }

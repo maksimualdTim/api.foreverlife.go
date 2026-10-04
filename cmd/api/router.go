@@ -53,6 +53,11 @@ type TreeHandler interface {
 		w http.ResponseWriter,
 		r *http.Request,
 	)
+
+	GetPersonalPartners(
+		w http.ResponseWriter,
+		r *http.Request,
+	)
 }
 type StatusHandler interface {
 	GetOverview(
@@ -89,6 +94,7 @@ func NewApiV1Router(
 	// tree
 	mux.Handle("GET /api/v1/tree/search", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Tree.Search)))
 	mux.Handle("GET /api/v1/tree/{publicId}", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Tree.GetTree)))
+	mux.Handle("GET /api/v1/tree/personal-partners", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Tree.GetPersonalPartners)))
 	mux.Handle("GET /api/v1/tree/status", auth.RequireAuth(deps.AccessTokens, http.HandlerFunc(deps.Status.GetOverview)))
 
 	return mux

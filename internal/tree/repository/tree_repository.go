@@ -484,3 +484,147 @@ func (r *treeRepository) GetDirectPartners(
 
 	return result, nil
 }
+
+func (r *treeRepository) GetPersonalPartners(
+	ctx context.Context,
+	params model.PersonalPartnersParams,
+) (*model.PersonalPartnersResult, error) {
+	query := strings.TrimSpace(params.Query)
+	digits := onlyDigits(query)
+
+	const where = `
+		u.sponsor_id = $1
+		AND u.deleted_at IS NULL
+		AND (
+			$2 = ''
+
+			OR u.public_id ILIKE $2 || '%'
+
+			OR (
+				$3 <> ''
+				AND REGEXP_REPLACE(
+					u.phone,
+					'[^0-9]',
+					'',
+					'g'
+				) LIKE $3 || '%'
+			)
+
+			OR CONCAT_WS(
+				' ',
+				u.first_name,
+				u.last_name
+			) ILIKE '%' || $2 || '%'
+
+			OR CONCAT_WS(
+				' ',
+				u.last_name,
+				u.first_name
+			) ILIKE '%' || $2 || '%'
+		)
+	`
+
+	var total int64
+
+	err := r.db.QueryRow(
+		ctx,
+		`
+		SELECT COUNT(*)
+		FROM users u
+		WHERE `+where,
+		params.UserID,
+		query,
+		digits,
+	).Scan(&total)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"count personal partners: %w",
+			err,
+		)
+	}
+
+	rows, err := r.db.Query(
+		ctx,
+		`
+		SELECT
+			u.public_id,
+			u.first_name,
+			u.last_name,
+			u.created_at
+
+		FROM users u
+
+		WHERE `+where+`
+
+		ORDER BY
+			CASE
+				WHEN u.public_id = $2 THEN 0
+
+				WHEN $3 <> ''
+					AND REGEXP_REPLACE(
+						u.phone,
+						'[^0-9]',
+						'',
+						'g'
+					) = $3
+					THEN 1
+
+				ELSE 2
+			END,
+
+			u.created_at DESC,
+			u.id DESC
+
+		LIMIT $4
+		OFFSET $5
+		`,
+		params.UserID,
+		query,
+		digits,
+		params.Limit,
+		params.Offset,
+	)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"query personal partners: %w",
+			err,
+		)
+	}
+	defer rows.Close()
+
+	items := make(
+		[]model.PersonalPartner,
+		0,
+		params.Limit,
+	)
+
+	for rows.Next() {
+		var partner model.PersonalPartner
+
+		if err := rows.Scan(
+			&partner.PublicID,
+			&partner.FirstName,
+			&partner.LastName,
+			&partner.RegisteredAt,
+		); err != nil {
+			return nil, fmt.Errorf(
+				"scan personal partner: %w",
+				err,
+			)
+		}
+
+		items = append(items, partner)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf(
+			"iterate personal partners: %w",
+			err,
+		)
+	}
+
+	return &model.PersonalPartnersResult{
+		Items: items,
+		Total: total,
+	}, nil
+}

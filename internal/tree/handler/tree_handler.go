@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"api.foreverlire.pro/internal/httpx"
 	"api.foreverlire.pro/internal/tree/model"
 	"api.foreverlire.pro/internal/tree/repository"
+	"api.foreverlire.pro/internal/tree/service"
 )
 
 type TreeService interface {
@@ -26,6 +28,12 @@ type TreeService interface {
 		query string,
 		limit int,
 	) ([]model.TreeSearchResult, error)
+
+	GetPersonalPartners(
+		ctx context.Context,
+		userID int64,
+		input service.GetPersonalPartnersInput,
+	) (*model.PersonalPartnersResponse, error)
 }
 
 type treeHandler struct {
@@ -184,5 +192,95 @@ func (h *treeHandler) Search(
 		w,
 		http.StatusOK,
 		results,
+	)
+}
+
+func (h *treeHandler) GetPersonalPartners(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	userID, ok := httpx.UserID(
+		r.Context(),
+	)
+	if !ok {
+		httpx.WriteError(
+			w,
+			http.StatusUnauthorized,
+			"UNAUTHORIZED",
+			"unauthorized",
+		)
+		return
+	}
+
+	page := 1
+	perPage := 20
+
+	if value := strings.TrimSpace(
+		r.URL.Query().Get("page"),
+	); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed <= 0 {
+			httpx.WriteError(
+				w,
+				http.StatusBadRequest,
+				"INVALID_PAGE",
+				"invalid page",
+			)
+			return
+		}
+
+		page = parsed
+	}
+
+	if value := strings.TrimSpace(
+		r.URL.Query().Get("per_page"),
+	); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed <= 0 {
+			httpx.WriteError(
+				w,
+				http.StatusBadRequest,
+				"INVALID_PER_PAGE",
+				"invalid per_page",
+			)
+			return
+		}
+
+		perPage = parsed
+	}
+
+	query := strings.TrimSpace(
+		r.URL.Query().Get("q"),
+	)
+
+	result, err := h.service.GetPersonalPartners(
+		r.Context(),
+		userID,
+		service.GetPersonalPartnersInput{
+			Page:    page,
+			PerPage: perPage,
+			Query:   query,
+		},
+	)
+	if err != nil {
+		log.Printf(
+			"get personal partners: user_id=%d error=%v",
+			userID,
+			err,
+		)
+
+		httpx.WriteError(
+			w,
+			http.StatusInternalServerError,
+			"ERROR",
+			"internal server error",
+		)
+		return
+	}
+
+	httpx.WriteJSON(
+		w,
+		http.StatusOK,
+		result,
 	)
 }
